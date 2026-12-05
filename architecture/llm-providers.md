@@ -84,3 +84,21 @@ Requesting a tier above the plan ceiling returns `403`. The pipeline and provide
 | Any provider returns content policy refusal | `ContentPolicyError` raised, job marked `rejected`, base rate charged |
 | Any provider returns non-transient error | Error propagates immediately, fallback chain aborts |
 | Primary returns empty/blocked response | Raises explicitly — does not silently return null |
+
+---
+
+## Voice Synthesis Chain
+
+Text-to-speech follows the same pattern as script generation: the pipeline calls a provider interface and a configurable chain decides who answers.
+
+In production the chain starts with a **local tier** — cloned character voices served by self-hosted open-weight models — with cloud providers kept as overflow and for sound effects. Selection rules:
+
+- **One engine per job.** Voices must sound consistent within a video, so a job is voiced end to end by a single engine.
+- **Retry, then fail over the whole job.** A failed line is retried once; a second failure re-voices the entire job on the next engine in the chain, never just that line.
+- **Last resort.** If every engine is unavailable, a lightweight engine voices the whole job and a high-priority incident is raised.
+- **Protective guards.** A cooldown after an engine failure and a device-wide free-GPU-memory check keep one failing or oversized model from taking down the chain.
+- **Serialized GPU phase.** Concurrent jobs take turns on the voice stage.
+
+Every degradation produces a coded incident (a single, structured log marker that user-supplied text cannot forge). A summary — engine used, whether the job was re-voiced, incident count, sound-effect degradation — is persisted with the job record.
+
+Sound effects use a parallel chain: **library first**, then **local generation** (generated effects are saved to the library and reused), then a cloud provider as overflow.

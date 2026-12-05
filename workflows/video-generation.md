@@ -27,7 +27,7 @@ User Request
                ▼
 ┌─────────────────────────────────┐
 │  3. Audio Synthesis             │
-│     Each line → ElevenLabs TTS  │
+│     Each line → TTS chain       │
 │     Character voices per theme  │
 │     Audio segments assembled    │
 └──────────────┬──────────────────┘
@@ -37,8 +37,8 @@ User Request
 │  4. SFX Selection & Timing      │
 │     Script cues → SFX library   │
 │     Local assets first          │
-│     ElevenLabs generation       │
-│     as fallback                 │
+│     Local generation, then      │
+│     cloud API as fallback       │
 └──────────────┬──────────────────┘
                │
                ▼
@@ -86,7 +86,7 @@ Every line is guaranteed to be plain spoken text before it reaches text-to-speec
 
 ## Step 3 — Audio Synthesis
 
-Each segment is sent to ElevenLabs for text-to-speech synthesis. Speakers are assigned distinct voices per theme. The audio pipeline is sequential — ElevenLabs rate limits are respected via a semaphore, not unbounded parallelism.
+Each segment is sent to the text-to-speech chain. In production the chain starts with locally hosted cloned-voice models and keeps cloud providers as overflow. Speakers are assigned distinct voices per theme. A job is voiced by a single engine for consistency: a failed line is retried once, and a second failure re-voices the whole job on the next engine. The audio pipeline is sequential — provider rate limits and the GPU are respected via a semaphore and a lock, not unbounded parallelism.
 
 Each segment's real audio duration is measured after synthesis and stored — this duration drives subtitle timing and SFX placement in subsequent steps.
 
@@ -94,10 +94,11 @@ Each segment's real audio duration is measured after synthesis and stored — th
 
 ## Step 4 — SFX Selection and Timing
 
-Sound effect cues from the script are resolved against the SFX library. The selection process uses a two-tier approach:
+Sound effects are **opt-in**: they are generated only when the request asks for them, and the server can switch them off entirely (an opt-in request then returns `422 sfx_unavailable`). When requested, cues from the script are resolved against the SFX library with a three-tier approach:
 
 1. **Local library first** — scored against the cue's requirements
-2. **ElevenLabs generation** — used as fallback when no local asset meets the quality threshold
+2. **Local generation** — used when no library asset meets the quality threshold; the result is stored in the library and reused by later jobs
+3. **Cloud generation** — overflow when local generation is unavailable
 
 Selected SFX assets are timed precisely to the script — placement at the start or end of a segment, with fine-grained offset control and volume adjustment per cue.
 
@@ -141,6 +142,6 @@ The campaign format (`POST /v1/campaign/generate`) reuses the same audio, VFX an
 | Mode | Script source | Audio source | Use case |
 |---|---|---|---|
 | `DEBUG` | Pre-written mock JSON | Pre-recorded MP3 files | Development, CI, integration testing |
-| `PROD` | Google Gemini API | ElevenLabs API | Real content generation |
+| `PROD` | Gemini / Claude (provider chain) | Local voice models, cloud overflow | Real content generation |
 
 Mode is controlled by the `APP_MODE` environment variable. The pipeline code is identical — only the service implementations swap.

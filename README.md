@@ -10,7 +10,7 @@ The human acts as Creative Director. The AI handles the production friction.
 
 1. User submits a topic and theme via API
 2. Gemini generates a themed, structured script
-3. ElevenLabs synthesizes character voiceovers and sound effects
+3. Character voiceovers and sound effects are synthesized — on self-hosted local models first, with cloud providers (e.g. ElevenLabs) as overflow
 4. The pipeline assembles audio, background video, subtitles, and SFX into a final MP4
 5. The video is available for download within the retention window
 
@@ -34,7 +34,7 @@ The market is not looking for AI-generated noise. It is looking for high-quality
 |---|---|
 | API | FastAPI (Python 3.12) |
 | Script generation | Google Gemini |
-| Voice synthesis | ElevenLabs |
+| Voice synthesis | Local cloned-voice models, ElevenLabs overflow |
 | Video assembly | MoviePy + FFmpeg |
 | Job state | PostgreSQL (SQLModel) |
 | Infrastructure | Docker + docker-compose |

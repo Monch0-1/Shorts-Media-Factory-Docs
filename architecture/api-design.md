@@ -29,7 +29,7 @@ Submit a video generation job. Returns immediately with a `job_id`. Deducts cred
     "enable_refiner": false,
     "use_script_template": false,
     "content": {
-      "include_sfx": true
+      "include_sfx": false
     },
     "subtitles": {
       "enabled": true,
@@ -42,6 +42,8 @@ Submit a video generation job. Returns immediately with a `job_id`. Deducts cred
 ```
 
 **Available themes:** `default`, `horror`, `reddit`, `inspirational`, `story_formatter`
+
+`include_sfx` is opt-in (default `false`). If the server has sound effects switched off, requesting them returns `422` with code `sfx_unavailable` rather than silently dropping them.
 
 **LLM tier:** `auto` (plan default), `gemini`, `haiku`, `sonnet`, `opus` — plan ceiling enforced (free → haiku max, pro → sonnet max, enterprise → opus max)
 
