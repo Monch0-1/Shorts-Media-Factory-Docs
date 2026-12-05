@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current state (as of 2026-11-04 — Hardening_Lite merged)
+## Current state (as of 2026-11-26 — Voice_SFX_Improvements merged)
 
 - Clerk JWT authentication (RS256 / JWKS, `email_verified` enforced, lazy user creation)
 - Credit ledger — append-only `credits_ledger`; credits are charged upfront, atomically with the balance check, and reconciled afterwards (full refund on failure); concurrent requests are serialized per user in PostgreSQL; 100k beta seed
@@ -13,7 +13,7 @@
 - TTS provider abstraction — `ITTSProvider` ABC, `FallbackTTSProvider`, `build_tts_chain()` factory
 - ElevenLabs → OpenAI TTS fallback chain (PROD default), Kokoro GPU-local tier (LOCAL mode)
 - `APP_MODE` routing: LOCAL (Kokoro only) / PROD (ElevenLabs → OpenAI) / DEBUG (Kokoro prepended)
-- 1,100+ automated tests (opt-in suites for GPU models, live LLM calls and Postgres-specific behaviour are skipped by default)
+- 1,500+ automated tests (opt-in suites for GPU models, live LLM calls and Postgres-specific behaviour are skipped by default)
 - Docker deployment with PostgreSQL for jobs and users (SQLite only for local dev and tests)
 - Character overlays (Nina / Tina / Narrator), mood-driven switching, frame overlays and contextual pop-in effects (`SMF_VFX_Creativity`)
 - Duration backstop — a script that runs long is trimmed so the rendered video stays within tolerance of the requested length
@@ -21,6 +21,9 @@
 - Narration is guaranteed plain text before it reaches text-to-speech, and subtitles are fitted to the frame by measurement (`Hardening_Lite`)
 - Per-user upload quota with automatic expiry of uploaded media; campaign jobs share the per-user hourly rate limit
 - Full dependency vulnerability audit and upgrade pass (image-decoding and HTTP stack), run before each merge
+- **Local voice and sound-effect tier** (`Voice_SFX_Improvements`): cloned character voices and generated sound effects served by self-hosted model services, so the audio layer no longer depends on a cloud provider; cloud providers remain available as overflow
+- Every degradation (an engine failing over, a whole job re-voiced) is recorded as a coded incident and persisted with the job
+- Sound effects are opt-in per request and can be switched off server-wide
 
 ---
 
@@ -92,11 +95,35 @@ Multi-tenant SaaS infrastructure. Full auth flow live-tested end-to-end with Doc
 - Dead-code and unused-import cleanup; the test suite no longer leaves renders behind
 - Live-tested end to end against Docker with a real Clerk login
 
+### Voice_SFX_Improvements (merged 2026-11-26)
+
+- Local voice tier: cloned character voices produced by self-hosted open-weight models, chosen by listening tests on full jobs; an ordered, configurable chain with a last-resort engine
+- One voice engine per job for consistency; a failed line is retried once, and a second failure re-voices the whole job on the next engine
+- Local sound-effect generation behind the same contract; generated effects are stored in the library and reused
+- Each model runs in its own container behind one versioned HTTP contract on an internal network with no outbound access — a cloud deployment can place one GPU node per model service without app changes
+- Models load from pinned, locally stored snapshots with no network calls at start-up; device-wide GPU memory is checked before a model is loaded
+- Coded incidents for every degradation, persisted per job
+- Audio-chain fix: clips are capped to their real decoded duration, removing an audible stutter at line boundaries
+- Sound effects became opt-in (previously charged on every job), with a server-wide off switch
+- Live-tested end to end against Docker with a real Clerk login
+
 ---
 
-## Next: Voice & SFX Improvements
+## Next: SFX fixes
 
-**Investigation first:** a best-in-class **local** voice tier (cloned character voices at near-ElevenLabs quality) and **local sound-effect generation**, so the SFX layer no longer depends on a cloud provider or on library size. Licensing and GPU-in-Docker are gating questions.
+Prompt quality for generated sound effects (effects must fit the scene), pinned model builds, team-sourced effect ingestion, and persistence of generated effects outside the container.
+
+---
+
+## Next: Audio-chain quality
+
+Loudness balance between voice, music and effects, line-boundary timing, inter-line spacing, music-loop boundaries, and better reference voice samples.
+
+---
+
+## Next: VFX and video
+
+Evaluating where video and VFX generation should run (local models vs. remote providers), comparing quality, cost per video and the hardware headroom left after the voice and sound-effect tier.
 
 ---
 
@@ -130,8 +157,7 @@ A dedicated hardening branch for security and data-integrity debt (credential ro
 | Email notifications | Video ready + expiry reminder |
 | Stripe integration | Credit purchases via webhook → credits_ledger |
 | Subtitle karaoke | Character-level timing from ElevenLabs alignment API. Breaking change (TTS signature). Implement after VFX. |
-| SFX 2.0 | Per-theme mode tuning, overuse thresholds. VFX has shipped; scope to be re-set alongside the Voice & SFX investigation. |
-| Fish-Speech TTS | High-fidelity local TTS with voice cloning. No stable PyPI release yet. Evaluate when available. |
+| SFX 2.0 | Per-theme mode tuning, overuse thresholds. VFX has shipped; scope to be re-set after the SFX fixes sprint. |
 | MCP server | Read-only PostgreSQL access for Claude Code (`query_assets`, `query_tags`, `describe_table`). After auth sprint. |
 
 ---

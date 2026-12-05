@@ -41,9 +41,9 @@
 │                 │       │        (Gemini → Claude)     │
 │  Hourly cleanup │       │  2. Audio Synthesis          │
 │  completed →    │       │     └─ TTS Provider Chain    │
-│  expired        │       │        (ElevenLabs → OpenAI) │
+│  expired        │       │     (local models → cloud)   │
 └─────────────────┘       │  3. SFX Selection & Timing   │
-                          │     └─ Local library + API   │
+                          │     └─ Library → local → API │
                           │  4. Video Assembly           │
                           │     └─ MoviePy + FFmpeg      │
                           │  5. Subtitle Rendering       │
@@ -72,6 +72,9 @@ Jobs and users live in separate databases with no cross-database foreign keys. T
 
 ### LLM and TTS provider abstraction
 Both script generation and audio synthesis go through provider interfaces with configurable fallback chains. The pipeline does not know which model or service is underneath. Adding or reordering providers is a single environment variable change. See [LLM Providers](llm-providers.md).
+
+### Local model services
+Self-hosted voice and sound-effect models each run in their own container behind one versioned HTTP contract (health, text-to-speech, sound-effect generation, load/unload). The application only knows service URLs, so a model can be swapped, or moved to its own GPU node in a cloud deployment, without touching pipeline code. These services are kept on an internal network with no published host ports and no outbound access; only the application container can reach them. Models are loaded from pinned, locally stored snapshots, so start-up makes no network calls. Only one voice model is resident per job, and free GPU memory is checked across the whole device before a model is loaded.
 
 ### Dual operating modes
 `APP_MODE=DEBUG` swaps real AI APIs for local mock services — pre-recorded audio, pre-written scripts, no auth. This makes the full pipeline testable without API costs or network dependency.
